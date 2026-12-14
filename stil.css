@@ -1,0 +1,16 @@
+/* Rechtstexte von dovelle im Stil der App: Papier, Tinte, Bordeaux, Didot. */
+:root { color-scheme: light dark; --papier: #F6F2EC; --tinte: #1C1A1D; --grau: #857D74; --bordeaux: #7A2E3A; }
+@media (prefers-color-scheme: dark) {
+  :root { --papier: #100F11; --tinte: #F2EDE6; --grau: #8F877F; --bordeaux: #C98B93; }
+}
+body { margin: 0; background: var(--papier); color: var(--tinte);
+  font: 17px/1.55 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; }
+main { max-width: 680px; margin: 0 auto; padding: 48px 24px 80px; }
+.marke { font: italic 22px Didot, "Bodoni 72", Georgia, serif; color: var(--bordeaux); margin: 0 0 32px; }
+h1 { font: 400 40px/1.15 Didot, "Bodoni 72", Georgia, serif; margin: 0 0 8px; }
+h2 { font: 400 24px/1.25 Didot, "Bodoni 72", Georgia, serif; margin: 36px 0 8px; }
+.stand { color: var(--grau); font-size: 15px; margin-bottom: 28px; }
+a { color: var(--bordeaux); }
+ul { padding-left: 20px; } li { margin-bottom: 8px; }
+hr { border: 0; border-top: 1px solid var(--grau); opacity: .35; margin: 64px 0; }
+.fuss { margin-top: 56px; color: var(--grau); }
