@@ -142,36 +142,69 @@ function zeige(d) {
       ...laenderliste.map(([l, n]) => el("div", { class: "land" }, el("span", {}, l), el("i", { style: `width:${(n / groesste) * 100}%` }), el("b", {}, zahl(n))))) : null,
     el("p", { class: "klein" }, "App geöffnet: zum ersten Mal, auch ohne Anmeldung. Paar angelegt: Datum eingegeben und Einladungscode bekommen. Beide in der App: Der Partner hat den Code auch eingegeben. Zwei Personen zählen hier als ein Paar. Mit Apple anmelden ist freiwillig. Testphase: die Gratis-Woche. Ein Abo gilt als bezahlt, sobald es darüber hinaus läuft und die App danach einmal offen war. Gelöschte Konten verschwinden aus den Zahlen. Aktiv heißt: Die App hat sich gemeldet, auch im Hintergrund. Einnahmen sind der Betrag nach Steuer und Apples Anteil, endgültig ist Apples Finanzbericht."),
     DEMO ? null : el("button", { class: "leise", onclick: kopieren }, "Code kopieren"), DEMO ? null : " · ",
-    DEMO ? null : el("button", { class: "leise", onclick: () => { localStorage.removeItem("code"); anmelden(); } }, "Code auf diesem Gerät löschen"),
+    DEMO ? null : el("button", { class: "leise", onclick: async () => { if (!confirm("Code auf diesem Gerät löschen? Du musst ihn dann neu eingeben.")) return; await codeVergessen(); anmelden(); } }, "Code auf diesem Gerät löschen"),
   ].filter(Boolean));
   for (const x of app.querySelectorAll("details")) if (offen.has(x.closest("section").querySelector("h2").textContent)) x.open = true;
 }
 
+/** Der Code liegt doppelt auf dem Gerät: iOS verliert localStorage bei Home-Bildschirm-Apps gelegentlich. */
+function ablage(art, tun) {
+  return new Promise((fertig) => {
+    try {
+      const auf = indexedDB.open("zahlen", 1);
+      auf.onupgradeneeded = () => auf.result.createObjectStore("werte");
+      auf.onerror = () => fertig();
+      auf.onsuccess = () => {
+        const db = auf.result, t = db.transaction("werte", art), anfrage = tun(t.objectStore("werte"));
+        t.oncomplete = () => { db.close(); fertig(anfrage.result); };
+        t.onerror = t.onabort = () => { db.close(); fertig(); };
+      };
+    } catch { fertig(); }
+  });
+}
+async function codeMerken(code) {
+  try { localStorage.setItem("code", code); } catch { /* die zweite Ablage reicht */ }
+  await ablage("readwrite", (w) => w.put(code, "code"));
+  navigator.storage?.persist?.().catch(() => {});
+}
+async function codeHolen() {
+  let code = null;
+  try { code = localStorage.getItem("code"); } catch { /* siehe oben */ }
+  const zweit = await ablage("readonly", (w) => w.get("code"));
+  if ((code ?? zweit) && code !== zweit) await codeMerken(code ?? zweit);
+  return code ?? zweit;
+}
+async function codeVergessen() {
+  try { localStorage.removeItem("code"); } catch { /* siehe oben */ }
+  await ablage("readwrite", (w) => w.delete("code"));
+}
+
 /** Für das zweite Gerät. Klappt die Zwischenablage nicht, steht der Code markiert zum Kopieren da. */
 async function kopieren(e) {
-  const knopf = e.currentTarget, code = localStorage.getItem("code") ?? "";
+  const knopf = e.currentTarget, code = (await codeHolen()) ?? "";
   try { await navigator.clipboard.writeText(code); knopf.textContent = "Kopiert"; }
   catch { const feld = el("input", { readonly: "", "aria-label": "Zugangscode" }); feld.value = code; knopf.replaceWith(feld); feld.select(); }
 }
 
 function anmelden(fehler) {
   const feld = el("input", { type: "password", autocomplete: "current-password", placeholder: "Zugangscode", "aria-label": "Zugangscode" });
-  app.replaceChildren(el("form", { onsubmit: (e) => { e.preventDefault(); localStorage.setItem("code", feld.value.trim()); laden(); } },
-    el("h1", { class: "marke" }, "dovelle Zahlen"), feld, el("button", {}, "Öffnen"), fehler ? el("p", { class: "hinweis" }, fehler) : null));
+  app.replaceChildren(el("form", { onsubmit: async (e) => { e.preventDefault(); const code = feld.value.trim(); if (!code) return; await codeMerken(code); laden(); } },
+    el("h1", { class: "marke" }, "dovelle Zahlen"),
+    el("input", { type: "text", autocomplete: "username", value: "dovelle Zahlen", hidden: "" }), feld, el("button", {}, "Öffnen"), fehler ? el("p", { class: "hinweis" }, fehler) : null));
 }
 
 let laeuft = false;
 async function laden() {
   if (DEMO) return zeige(beispiel());
-  const code = localStorage.getItem("code");
-  if (!code) return anmelden();
   if (laeuft) return;
   laeuft = true;
+  const code = await codeHolen();
+  if (!code) { laeuft = false; return anmelden(); }
   if (!app.childElementCount || app.querySelector("form")) app.replaceChildren(el("p", { class: "klein" }, "Lädt … Beim ersten Mal dauert es etwas, dann holt der Server 30 Tage von Apple."));
   try {
     const antwort = await fetch(ADRESSE, { headers: { "x-code": code } });
     const daten = await antwort.json().catch(() => ({}));
-    if (antwort.status === 401) { localStorage.removeItem("code"); return anmelden("Der Code stimmt nicht."); }
+    if (antwort.status === 401) { await codeVergessen(); return anmelden("Der Code stimmt nicht."); }
     if (!antwort.ok) throw new Error(daten.error ?? `Fehler ${antwort.status}`);
     zeige(daten);
   } catch (e) {
