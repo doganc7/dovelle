@@ -7,7 +7,10 @@
 <meta name="referrer" content="no-referrer">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Zahlen">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src https://jklmhgtuknumwxraafxs.supabase.co; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src https://jklmhgtuknumwxraafxs.supabase.co; img-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
 <title>dovelle Zahlen</title>
 <style>
 :root { color-scheme: light dark; --papier:#F6F2EC; --karte:#FFFDF9; --tinte:#1C1A1D; --grau:#6F675F; --linie:#E2DAD0; --akzent:#7A2E3A; --warn:#8A4B00; }
@@ -47,6 +50,7 @@ button { border:0; background:var(--akzent); color:var(--papier); font-weight:60
 <main id="app"></main>
 <script>
 const ADRESSE = "https://jklmhgtuknumwxraafxs.supabase.co/functions/v1/dashboard";
+const MELDEN = "https://jklmhgtuknumwxraafxs.supabase.co/functions/v1/melden";
 const DEMO = new URLSearchParams(location.search).has("demo");
 const app = document.getElementById("app");
 const zahl = (n) => Number(n).toLocaleString("de-DE");
@@ -126,6 +130,7 @@ function zeige(d) {
           .map(([titel, s]) => zeile(titel, d.abos.phasen[s].heute, d.abos.phasen[s].tage30, d.abos.phasen[s].gesamt)),
         zeile("Einnahmen", letzter ? betrag(letzter.daten.erloes) : null, mit.length ? betrag(erloes) : null, mit.length ? betrag(a.gesamt.erloes) : null, !!letzter))),
       letzter ? el("p", { class: "klein fuss" }, `* Apple meldet einen Tag erst am nächsten Tag. Das ist der neueste: ${tagText(letzter.tag)}`) : null),
+    DEMO ? null : meldungenKarte(),
     el("section", { class: "karte" }, el("div", { class: "kopf" }, el("h2", {}, "Wo die Nutzer gerade stehen"), el("span", { class: "klein" }, `${zahl(d.nutzer.gesamt)} Personen`)),
       reihe("Noch kein Paar angelegt", zahl(d.stehen.ohne_paar)), reihe("Wartet auf den Partner", zahl(d.stehen.wartet)), reihe("Mit Partner in der App", zahl(d.stehen.verbunden)),
       reihe("Aktiv in 24 Stunden", zahl(d.nutzer.aktiv_24h)), reihe("Aktiv in 7 Tagen", zahl(d.nutzer.aktiv_7t))),
@@ -186,9 +191,57 @@ async function kopieren(e) {
   catch { const feld = el("input", { readonly: "", "aria-label": "Zugangscode" }); feld.value = code; knopf.replaceWith(feld); feld.select(); }
 }
 
+/** Mitteilungen gehen auf dem iPhone nur, wenn die Seite auf dem Home-Bildschirm liegt. */
+const kannMelden = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+let meldungAn = false, meldungText = "";
+async function melden(methode, inhalt) {
+  const antwort = await fetch(MELDEN, { method: methode, headers: { "x-code": await codeHolen(), ...(inhalt ? { "Content-Type": "application/json" } : {}) }, body: inhalt && JSON.stringify(inhalt) });
+  const daten = await antwort.json().catch(() => ({}));
+  if (!antwort.ok) throw new Error(daten.error ?? `Fehler ${antwort.status}`);
+  return daten;
+}
+async function meldungenPruefen() {
+  if (DEMO || !kannMelden) return;
+  try {
+    const abo = await (await navigator.serviceWorker.register("sw.js")).pushManager.getSubscription();
+    meldungAn = !!abo && Notification.permission === "granted";
+    if (meldungAn) await melden("POST", { abo }); // hält das Gerät beim Server aktuell
+  } catch (e) { meldungText = "Mitteilungen: " + e.message; }
+  meldungenZeigen();
+}
+async function meldungenEinschalten(e) {
+  const knopf = e.currentTarget;
+  knopf.disabled = true; meldungText = "";
+  try {
+    // Zuerst fragen: iOS erlaubt das nur direkt nach dem Tippen.
+    if (await Notification.requestPermission() !== "granted") throw new Error("Nicht erlaubt. Ändern kannst du das in den iPhone-Einstellungen unter Mitteilungen → Zahlen.");
+    const { schluessel } = await melden("GET");
+    await navigator.serviceWorker.register("sw.js");
+    const dienst = await navigator.serviceWorker.ready;
+    const abo = await dienst.pushManager.getSubscription() ?? await dienst.pushManager.subscribe({ userVisibleOnly: true,
+      applicationServerKey: Uint8Array.from(atob(schluessel.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0)) });
+    await melden("POST", { abo, test: true });
+    meldungAn = true;
+  } catch (f) { meldungText = f.message; }
+  meldungenZeigen();
+}
+async function meldungenAusschalten() {
+  try { await (await (await navigator.serviceWorker.ready).pushManager.getSubscription())?.unsubscribe(); meldungAn = false; meldungText = ""; }
+  catch (f) { meldungText = f.message; }
+  meldungenZeigen();
+}
+function meldungenKarte() {
+  return el("section", { class: "karte", id: "meldungen" }, el("div", { class: "kopf" }, el("h2", {}, "Mitteilungen"), el("span", { class: "klein" }, meldungAn ? "An" : "Aus")),
+    el("p", { class: "klein", style: "margin:0 0 10px" }, kannMelden ? "Sofort bei: App geöffnet, Paar angelegt, beide in der App, Testphase, bezahltes Abo."
+      : "Geht nur, wenn du die Seite in Safari über Teilen → Zum Home-Bildschirm hinzufügst und dort öffnest."),
+    kannMelden ? el("button", meldungAn ? { class: "leise", onclick: meldungenAusschalten } : { onclick: meldungenEinschalten }, meldungAn ? "Ausschalten" : "Einschalten") : null,
+    meldungText ? el("p", { class: "hinweis", style: "margin:10px 0 0" }, meldungText) : null);
+}
+function meldungenZeigen() { document.getElementById("meldungen")?.replaceWith(meldungenKarte()); }
+
 function anmelden(fehler) {
   const feld = el("input", { type: "password", autocomplete: "current-password", placeholder: "Zugangscode", "aria-label": "Zugangscode" });
-  app.replaceChildren(el("form", { onsubmit: async (e) => { e.preventDefault(); const code = feld.value.trim(); if (!code) return; await codeMerken(code); laden(); } },
+  app.replaceChildren(el("form", { onsubmit: async (e) => { e.preventDefault(); const code = feld.value.trim(); if (!code) return; await codeMerken(code); await laden(); meldungenPruefen(); } },
     el("h1", { class: "marke" }, "dovelle Zahlen"),
     el("input", { type: "text", autocomplete: "username", value: "dovelle Zahlen", hidden: "" }), feld, el("button", {}, "Öffnen"), fehler ? el("p", { class: "hinweis" }, fehler) : null));
 }
@@ -227,7 +280,7 @@ function beispiel() {
       tage: muster.map((n, i) => ({ tag: vor(30 - i), daten: i === 29 ? null : { downloads: n, erneut: 0, updates: 3, zahlungen: i % 9 === 0 ? 1 : 0, erloes: i % 9 === 0 ? { EUR: 21.42, ...(i ? {} : { USD: 17.49 }) } : {}, laender: { DE: Math.ceil(n * .6), US: Math.floor(n * .3), AT: n % 3 === 0 ? 1 : 0 } } })) } };
 }
 
-laden();
+laden().then(() => { if (!app.querySelector("form")) meldungenPruefen(); });
 setInterval(() => { if (!document.hidden && !app.querySelector("form")) laden(); }, 60_000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden && !app.querySelector("form")) laden(); });
 </script>

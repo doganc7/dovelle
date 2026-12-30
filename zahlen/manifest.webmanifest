@@ -1,0 +1,6 @@
+{
+  "name": "dovelle Zahlen", "short_name": "Zahlen", "lang": "de",
+  "id": "/dovelle/zahlen/", "start_url": "./", "scope": "./", "display": "standalone",
+  "background_color": "#F6F2EC", "theme_color": "#F6F2EC",
+  "icons": [{ "src": "icon-180.png", "sizes": "180x180", "type": "image/png" }, { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }]
+}
