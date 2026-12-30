@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Zahlen">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src https://jklmhgtuknumwxraafxs.supabase.co; base-uri 'none'; form-action 'none'">
+<title>dovelle Zahlen</title>
+<style>
+:root { color-scheme: light dark; --papier:#F6F2EC; --karte:#FFFDF9; --tinte:#1C1A1D; --grau:#6F675F; --linie:#E2DAD0; --akzent:#7A2E3A; --warn:#8A4B00; }
+@media (prefers-color-scheme: dark) { :root { --papier:#100F11; --karte:#1B191C; --tinte:#F2EDE6; --grau:#A39A91; --linie:#322E33; --akzent:#C98B93; --warn:#E8B06A; } }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--papier); color:var(--tinte); font:16px/1.45 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; }
+main { max-width:860px; margin:0 auto; padding:calc(20px + env(safe-area-inset-top)) 16px calc(48px + env(safe-area-inset-bottom)); }
+header { display:flex; align-items:baseline; justify-content:space-between; gap:12px; margin-bottom:16px; }
+.marke { font:italic 26px Didot, "Bodoni 72", Georgia, serif; color:var(--akzent); margin:0; }
+.klein { color:var(--grau); font-size:13px; }
+.karte { background:var(--karte); border:1px solid var(--linie); border-radius:14px; padding:14px; min-width:0; }
+section.karte { margin-top:10px; }
+h2 { font-size:16px; font-weight:600; margin:0; }
+.kopf { display:flex; justify-content:space-between; align-items:baseline; gap:10px; margin-bottom:10px; }
+svg { display:block; width:100%; height:120px; overflow:visible; }
+.balken { fill:var(--akzent); } .treffer { fill:transparent; } g:hover .balken, g:focus .balken { opacity:.65; } g:focus { outline:none; }
+.achse { display:flex; justify-content:space-between; margin-top:4px; }
+.tipp { min-height:20px; margin:6px 0 0; font-size:14px; }
+.reihe { display:flex; justify-content:space-between; gap:12px; padding:9px 0; border-top:1px solid var(--linie); }
+.reihe:first-of-type { border-top:0; } .reihe b { font-weight:600; font-variant-numeric:tabular-nums; text-align:right; }
+.land { display:grid; grid-template-columns:minmax(90px,1.2fr) 2fr 36px; gap:10px; align-items:center; padding:5px 0; }
+.land i { display:block; height:8px; background:var(--akzent); border-radius:0 4px 4px 0; } .land b { text-align:right; font-variant-numeric:tabular-nums; }
+.hinweis { border:1px solid var(--warn); color:var(--warn); border-radius:12px; padding:10px 12px; margin:0 0 10px; font-size:14px; overflow-wrap:anywhere; }
+details { margin-top:8px; } summary { color:var(--grau); font-size:13px; cursor:pointer; }
+table { width:100%; border-collapse:collapse; font-size:14px; } td { padding:4px 0; border-top:1px solid var(--linie); } td:last-child { text-align:right; font-variant-numeric:tabular-nums; }
+form { max-width:340px; margin:18vh auto 0; display:grid; gap:12px; }
+input, button { font:inherit; border-radius:12px; padding:12px 14px; } input { border:1px solid var(--linie); background:var(--karte); color:inherit; width:100%; }
+button { border:0; background:var(--akzent); color:var(--papier); font-weight:600; cursor:pointer; } button.leise { background:none; color:var(--grau); font-weight:400; font-size:13px; padding:12px 0; }
+:focus-visible { outline:2px solid var(--akzent); outline-offset:2px; }
+.stand { font-size:15px; } .stand th { font-weight:400; text-align:left; padding:10px 0; } .stand thead th { color:var(--grau); font-size:13px; text-align:right; padding:0 0 6px; }
+.stand td { text-align:right; font-weight:600; font-size:17px; padding:10px 0 10px 8px; white-space:pre-line; font-variant-numeric:tabular-nums; vertical-align:top; } .stand tbody th { border-top:1px solid var(--linie); vertical-align:top; line-height:1.6; }
+.fuss { margin:8px 0 0; }
+@media (min-width:680px) { .stand td { font-size:22px; } }
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script>
+const ADRESSE = "https://jklmhgtuknumwxraafxs.supabase.co/functions/v1/dashboard";
+const DEMO = new URLSearchParams(location.search).has("demo");
+const app = document.getElementById("app");
+const zahl = (n) => Number(n).toLocaleString("de-DE");
+const tagText = (t) => new Date(t + "T12:00:00Z").toLocaleDateString("de-DE", { day: "numeric", month: "short", timeZone: "UTC" });
+const zeitText = (t) => new Date(t).toLocaleString("de-DE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const geld = (n, w) => { try { return Number(n).toLocaleString("de-DE", { style: "currency", currency: w }); } catch { return zahl(n) + " " + w; } };
+const landText = (c) => { try { return new Intl.DisplayNames("de", { type: "region" }).of(c); } catch { return c; } };
+
+/** Baut ein Element. Text geht immer über textContent, nie als HTML. */
+function el(name, attribute = {}, ...kinder) {
+  const e = document.createElement(name);
+  for (const [k, v] of Object.entries(attribute)) k.startsWith("on") ? e.addEventListener(k.slice(2), v) : e.setAttribute(k, v);
+  e.append(...kinder.filter((k) => k != null));
+  return e;
+}
+function svg(name, attribute, ...kinder) {
+  const e = document.createElementNS("http://www.w3.org/2000/svg", name);
+  for (const [k, v] of Object.entries(attribute)) e.setAttribute(k, v);
+  e.append(...kinder);
+  return e;
+}
+/** Jede Währung in eigener Zeile, Euro zuerst. Umgerechnet wird nicht. */
+const betrag = ({ EUR = 0, ...andere }) => [geld(EUR, "EUR"), ...Object.entries(andere).filter(([, n]) => n).map(([w, n]) => geld(n, w))].join("\n");
+const zeile = (titel, heute, monat, gesamt, stern) => el("tr", {}, el("th", { scope: "row" }, titel),
+  ...[heute, monat, gesamt].map((w, i) => el("td", {}, (w == null ? "–" : typeof w === "number" ? zahl(w) : w) + (stern && i === 0 ? "*" : ""))));
+const reihe = (links, rechts) => el("div", { class: "reihe" }, el("span", {}, links), el("b", {}, rechts));
+
+/** Säulen je Tag. n = null heißt: keine Daten, darum keine Säule. */
+function verlauf(titel, einheit, werte) {
+  const max = Math.max(1, ...werte.map((w) => w.n ?? 0)), summe = werte.reduce((s, w) => s + (w.n ?? 0), 0);
+  const text = (w) => `${tagText(w.tag)}: ${w.n == null ? "keine Daten von Apple" : zahl(w.n) + " " + einheit}`;
+  const tipp = el("p", { class: "tipp klein", "aria-live": "polite" }, `Höchster Tag: ${zahl(Math.max(0, ...werte.map((w) => w.n ?? 0)))}`);
+  const breite = 300 / werte.length;
+  const bild = svg("svg", { viewBox: "0 0 300 100", preserveAspectRatio: "none", role: "group", "aria-label": titel },
+    svg("line", { x1: 0, x2: 300, y1: 100, y2: 100, stroke: "var(--linie)", "vector-effect": "non-scaling-stroke" }));
+  werte.forEach((w, i) => {
+    const h = w.n ? Math.max(2, (w.n / max) * 96) : 0;
+    const g = svg("g", { tabindex: 0, role: "img", "aria-label": text(w) },
+      svg("rect", { class: "balken", x: i * breite + 1, y: 100 - h, width: breite - 2, height: h, rx: 1.5 }),
+      svg("rect", { class: "treffer", x: i * breite, y: 0, width: breite, height: 100 }));
+    for (const art of ["pointerenter", "pointerdown", "focus"]) g.addEventListener(art, () => { tipp.textContent = text(w); });
+    bild.append(g);
+  });
+  return el("section", { class: "karte" },
+    el("div", { class: "kopf" }, el("h2", {}, titel), el("span", { class: "klein" }, `${zahl(summe)} in 30 Tagen`)),
+    bild, el("div", { class: "achse klein" }, el("span", {}, tagText(werte[0].tag)), el("span", {}, tagText(werte.at(-1).tag))), tipp,
+    el("details", {}, el("summary", {}, "Als Tabelle"),
+      el("table", {}, ...[...werte].reverse().map((w) => el("tr", {}, el("td", {}, tagText(w.tag)), el("td", {}, w.n == null ? "–" : zahl(w.n)))))));
+}
+
+function zeige(d) {
+  const offen = new Set([...app.querySelectorAll("details[open]")].map((x) => x.closest("section").querySelector("h2").textContent));
+  const a = d.apple, tage = a.tage ?? [], mit = tage.filter((t) => t.daten);
+  const letzter = mit.at(-1), erloes = {}, laender = {};
+  for (const { daten } of mit) {
+    for (const [w, n] of Object.entries(daten.erloes)) erloes[w] = (erloes[w] ?? 0) + n;
+    for (const [l, n] of Object.entries(daten.laender)) laender[l] = (laender[l] ?? 0) + n;
+  }
+  const summe30 = mit.reduce((s, t) => s + t.daten.downloads, 0);
+  const top = Object.entries(laender).filter(([, n]) => n > 0).sort((x, y) => y[1] - x[1]);
+  const rest = top.slice(6).reduce((s, [, n]) => s + n, 0);
+  const laenderliste = [...top.slice(0, 6).map(([l, n]) => [landText(l), n]), ...(rest ? [["Weitere", rest]] : [])];
+  const groesste = Math.max(1, ...laenderliste.map(([, n]) => n));
+
+  app.replaceChildren(...[
+    el("header", {}, el("h1", { class: "marke" }, "dovelle"), el("span", { class: "klein" }, (DEMO ? "Beispieldaten · " : "") + "Stand " + zeitText(d.stand))),
+    a.status === "fehlt" ? el("p", { class: "hinweis" }, "App Store Connect ist noch nicht verbunden. Downloads und Einnahmen fehlen deshalb.") : null,
+    a.status === "fehler" ? el("p", { class: "hinweis" }, "Apple-Zahlen sind unvollständig. " + (a.fehler ?? "")) : null,
+    el("section", { class: "karte" }, el("table", { class: "stand" },
+      el("thead", {}, el("tr", {}, ...["", "Heute", "30 Tage", "Insgesamt"].map((t) => el("th", { scope: "col" }, t)))),
+      el("tbody", {},
+        zeile("Downloads", letzter?.daten.downloads, mit.length ? summe30 : null, mit.length ? a.gesamt.downloads : null, !!letzter),
+        ...[["App geöffnet", "geoeffnet"], ["Paar angelegt", "paar"], ["Beide in der App", "verbunden"], ["Mit Apple angemeldet", "apple"]]
+          .map(([titel, s]) => zeile(titel, d.weg[s].heute, d.weg[s].tage30, d.weg[s].gesamt)),
+        zeile("Neue Abos", d.abos.heute, d.abos.tage30, d.abos.gesamt),
+        ...[["davon Testphase", "probe"], ["davon bezahlt", "bezahlt"]]
+          .map(([titel, s]) => zeile(titel, d.abos.phasen[s].heute, d.abos.phasen[s].tage30, d.abos.phasen[s].gesamt)),
+        zeile("Einnahmen", letzter ? betrag(letzter.daten.erloes) : null, mit.length ? betrag(erloes) : null, mit.length ? betrag(a.gesamt.erloes) : null, !!letzter))),
+      letzter ? el("p", { class: "klein fuss" }, `* Apple meldet einen Tag erst am nächsten Tag. Das ist der neueste: ${tagText(letzter.tag)}`) : null),
+    el("section", { class: "karte" }, el("div", { class: "kopf" }, el("h2", {}, "Wo die Nutzer gerade stehen"), el("span", { class: "klein" }, `${zahl(d.nutzer.gesamt)} Personen`)),
+      reihe("Noch kein Paar angelegt", zahl(d.stehen.ohne_paar)), reihe("Wartet auf den Partner", zahl(d.stehen.wartet)), reihe("Mit Partner in der App", zahl(d.stehen.verbunden)),
+      reihe("Aktiv in 24 Stunden", zahl(d.nutzer.aktiv_24h)), reihe("Aktiv in 7 Tagen", zahl(d.nutzer.aktiv_7t))),
+    tage.length ? verlauf("Downloads", "Downloads", tage.map((t) => ({ tag: t.tag, n: t.daten?.downloads ?? null }))) : null,
+    verlauf("App zum ersten Mal geöffnet", "neue Nutzer", d.nutzer.tage.map((t) => ({ tag: t.tag, n: t.neu }))),
+    el("section", { class: "karte" }, el("div", { class: "kopf" }, el("h2", {}, "Abos gerade")),
+      reihe("In der Testphase", zahl(d.abos.phasen.probe.gesamt)), reihe("Zahlt", zahl(d.abos.zahlt)),
+      reihe("Nach der Testphase nicht gekauft", zahl(d.abos.phasen.beendet.gesamt)),
+      reihe("Jahresabo aktiv", zahl(d.abos.jahr)), reihe("Monatsabo aktiv", zahl(d.abos.monat)), reihe("Plus geschenkt", zahl(d.paare.geschenkt)),
+      ...(a.abo ? [reihe(`Laut Apple am ${tagText(a.abo.tag)}`, `${zahl(a.abo.probe)} Testphase, ${zahl(a.abo.zahlend)} zahlend`), reihe("Zahlung fehlgeschlagen", zahl(a.abo.zahlungsproblem))] : [])),
+    el("section", { class: "karte" }, el("div", { class: "kopf" }, el("h2", {}, "Letzte Käufe")),
+      ...(d.abos.letzte.length ? d.abos.letzte.map((k) => reihe(k.produkt.endsWith(".jahr") ? "Plus Jahr" : "Plus Monat", zeitText(k.am))) : [el("p", { class: "klein" }, "Noch kein Kauf.")])),
+    laenderliste.length ? el("section", { class: "karte" }, el("div", { class: "kopf" }, el("h2", {}, "Downloads nach Land"), el("span", { class: "klein" }, "30 Tage")),
+      ...laenderliste.map(([l, n]) => el("div", { class: "land" }, el("span", {}, l), el("i", { style: `width:${(n / groesste) * 100}%` }), el("b", {}, zahl(n))))) : null,
+    el("p", { class: "klein" }, "App geöffnet: zum ersten Mal, auch ohne Anmeldung. Paar angelegt: Datum eingegeben und Einladungscode bekommen. Beide in der App: Der Partner hat den Code auch eingegeben. Zwei Personen zählen hier als ein Paar. Mit Apple anmelden ist freiwillig. Testphase: die Gratis-Woche. Ein Abo gilt als bezahlt, sobald es darüber hinaus läuft und die App danach einmal offen war. Gelöschte Konten verschwinden aus den Zahlen. Aktiv heißt: Die App hat sich gemeldet, auch im Hintergrund. Einnahmen sind der Betrag nach Steuer und Apples Anteil, endgültig ist Apples Finanzbericht."),
+    DEMO ? null : el("button", { class: "leise", onclick: kopieren }, "Code kopieren"), DEMO ? null : " · ",
+    DEMO ? null : el("button", { class: "leise", onclick: () => { localStorage.removeItem("code"); anmelden(); } }, "Code auf diesem Gerät löschen"),
+  ].filter(Boolean));
+  for (const x of app.querySelectorAll("details")) if (offen.has(x.closest("section").querySelector("h2").textContent)) x.open = true;
+}
+
+/** Für das zweite Gerät. Klappt die Zwischenablage nicht, steht der Code markiert zum Kopieren da. */
+async function kopieren(e) {
+  const knopf = e.currentTarget, code = localStorage.getItem("code") ?? "";
+  try { await navigator.clipboard.writeText(code); knopf.textContent = "Kopiert"; }
+  catch { const feld = el("input", { readonly: "", "aria-label": "Zugangscode" }); feld.value = code; knopf.replaceWith(feld); feld.select(); }
+}
+
+function anmelden(fehler) {
+  const feld = el("input", { type: "password", autocomplete: "current-password", placeholder: "Zugangscode", "aria-label": "Zugangscode" });
+  app.replaceChildren(el("form", { onsubmit: (e) => { e.preventDefault(); localStorage.setItem("code", feld.value.trim()); laden(); } },
+    el("h1", { class: "marke" }, "dovelle Zahlen"), feld, el("button", {}, "Öffnen"), fehler ? el("p", { class: "hinweis" }, fehler) : null));
+}
+
+let laeuft = false;
+async function laden() {
+  if (DEMO) return zeige(beispiel());
+  const code = localStorage.getItem("code");
+  if (!code) return anmelden();
+  if (laeuft) return;
+  laeuft = true;
+  if (!app.childElementCount || app.querySelector("form")) app.replaceChildren(el("p", { class: "klein" }, "Lädt … Beim ersten Mal dauert es etwas, dann holt der Server 30 Tage von Apple."));
+  try {
+    const antwort = await fetch(ADRESSE, { headers: { "x-code": code } });
+    const daten = await antwort.json().catch(() => ({}));
+    if (antwort.status === 401) { localStorage.removeItem("code"); return anmelden("Der Code stimmt nicht."); }
+    if (!antwort.ok) throw new Error(daten.error ?? `Fehler ${antwort.status}`);
+    zeige(daten);
+  } catch (e) {
+    app.querySelector(".hinweis")?.remove();
+    app.prepend(el("p", { class: "hinweis" }, "Laden fehlgeschlagen: " + e.message));
+  } finally { laeuft = false; }
+}
+
+/** Erfundene Zahlen für ?demo, zum Ansehen ohne Zugang. */
+function beispiel() {
+  const vor = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
+  const muster = [2, 0, 1, 3, 2, 5, 4, 1, 0, 2, 6, 8, 3, 2, 4, 5, 9, 12, 7, 4, 3, 6, 5, 8, 11, 6, 7, 9, 14, 10];
+  return { stand: new Date().toISOString(),
+    nutzer: { gesamt: 131, heute: 6, aktiv_24h: 48, aktiv_7t: 83, tage: muster.map((n, i) => ({ tag: vor(29 - i), neu: Math.round(n * .7) })) },
+    paare: { gesamt: 71, komplett: 52, geschenkt: 1 }, stehen: { ohne_paar: 8, wartet: 19, verbunden: 104 },
+    weg: { geoeffnet: { heute: 6, tage30: 112, gesamt: 131 }, paar: { heute: 3, tage30: 61, gesamt: 71 }, verbunden: { heute: 2, tage30: 46, gesamt: 52 }, apple: { heute: 1, tage30: 20, gesamt: 24 } },
+    abos: { aktiv: 7, monat: 3, jahr: 4, heute: 2, tage30: 9, gesamt: 9, zahlt: 4,
+      phasen: { probe: { heute: 2, tage30: 3, gesamt: 3 }, bezahlt: { heute: 0, tage30: 4, gesamt: 4 }, beendet: { heute: 0, tage30: 2, gesamt: 2 } }, letzte: [["jahr", 1], ["monat", 5], ["jahr", 30]].map(([p, h]) => ({ am: new Date(Date.now() - h * 36e5).toISOString(), produkt: "x." + p, bis: "" })) },
+    apple: { status: "ok", gesamt: { downloads: 212, zahlungen: 6, erloes: { EUR: 128.52, USD: 17.49 } }, abo: { tag: vor(1), zahlend: 4, probe: 3, zahlungsproblem: 0 },
+      tage: muster.map((n, i) => ({ tag: vor(30 - i), daten: i === 29 ? null : { downloads: n, erneut: 0, updates: 3, zahlungen: i % 9 === 0 ? 1 : 0, erloes: i % 9 === 0 ? { EUR: 21.42, ...(i ? {} : { USD: 17.49 }) } : {}, laender: { DE: Math.ceil(n * .6), US: Math.floor(n * .3), AT: n % 3 === 0 ? 1 : 0 } } })) } };
+}
+
+laden();
+setInterval(() => { if (!document.hidden && !app.querySelector("form")) laden(); }, 60_000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden && !app.querySelector("form")) laden(); });
+</script>
+</body>
+</html>
